@@ -37,6 +37,22 @@
     .hero-side strong{display:block;font-size:25px;color:var(--navy);font-weight:800}
     .hero-side span{font-size:12px;color:var(--muted);font-weight:600}
     .lesson-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+    .combined-card{width:100%;display:flex;align-items:center;justify-content:space-between;gap:20px;text-align:left;background:#eee5d2;border:1.5px solid #cfc4a7;border-radius:26px;padding:23px 26px;margin:0 0 28px;transition:.18s;box-shadow:0 6px 20px rgba(40,42,34,.035)}
+    .combined-card:hover{transform:translateY(-2px);border-color:#b5a985;box-shadow:0 12px 28px rgba(39,44,36,.07)}
+    .combined-copy{min-width:0}
+    .combined-kicker{font-size:11px;letter-spacing:.1em;font-weight:800;color:#6d705f}
+    .combined-title{font-size:22px;font-weight:800;color:var(--navy);margin:5px 0 4px}
+    .combined-desc{font-size:13px;line-height:1.6;color:#657487;margin:0}
+    .combined-action{flex:none;background:var(--navy);color:white;border-radius:15px;padding:13px 18px;font-weight:800;font-size:13px}
+    .combined-status{display:inline-flex;margin-top:10px;background:#e2efe4;color:#236444;border-radius:999px;padding:4px 10px;font-size:11px;font-weight:800}
+    .combined-status.neutral{background:#f5efe4;color:#687484}
+    .intro-shell{border:1px solid var(--line);background:rgba(255,250,240,.3);border-radius:32px;padding:34px;box-shadow:0 10px 35px rgba(37,45,36,.025)}
+    .intro-panel{margin-top:24px;background:var(--sand);border:1px solid var(--line);border-radius:26px;padding:25px}
+    .intro-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:20px 0}
+    .intro-stat{background:var(--paper);border:1px solid var(--line);border-radius:17px;padding:16px}
+    .intro-stat strong{display:block;color:var(--navy);font-size:24px;font-weight:800}
+    .intro-stat span{font-size:12px;color:var(--muted);font-weight:600}
+    @media(max-width:680px){.combined-card{align-items:flex-start;flex-direction:column;padding:20px}.combined-action{width:100%;text-align:center}.intro-shell{padding:22px}.intro-stats{grid-template-columns:1fr 1fr}.intro-stat:last-child{grid-column:span 2}}
     .lesson-card{width:100%;min-width:0;text-align:left;background:rgba(255,250,240,.8);border:1px solid var(--line);border-radius:24px;padding:21px;box-shadow:0 4px 16px rgba(40,42,34,.025);transition:transform .18s,border-color .18s,box-shadow .18s;display:flex;flex-direction:column;gap:14px}
     .lesson-card:hover{transform:translateY(-3px);border-color:#bcb292;box-shadow:0 12px 28px rgba(39,44,36,.07)}
     .lesson-number{display:inline-flex;align-items:center;justify-content:center;background:#eee5d2;color:var(--navy);border-radius:12px;padding:7px 10px;font-size:11px;letter-spacing:.06em;font-weight:800;width:max-content}
@@ -176,45 +192,47 @@
 
     const LETTERS = ['A','B','C','D'];
     const app = document.getElementById('app');
-    const state = {screen:'dashboard',lessonId:null,mode:null,activeData:null,filter:'all'};
+    const state = {screen:'dashboard',lessonId:null,mode:null,scope:'lesson',activeData:null,filter:'all'};
 
     function escapeHtml(value){
       return String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
     }
     function questionsFor(lessonId){return quizData.filter(q=>q.lesson===lessonId)}
+    function questionSet(lessonId,scope='lesson'){return scope==='all12'?quizData:questionsFor(lessonId)}
+    function activeQuestions(){return questionSet(state.lessonId,state.scope)}
     function lessonFor(id){return lessons.find(l=>l.id===id)}
-    function keyFor(lessonId,mode){return `atsQuiz:v1:lesson:${lessonId}:${mode}`}
-    function defaultData(lessonId,mode){
-      return {answers:Array(questionsFor(lessonId).length).fill(null),current:0,submitted:false,finished:false,updatedAt:null};
+    function keyFor(lessonId,mode,scope='lesson'){return scope==='all12'?'atsQuiz:v1:all12:exam':`atsQuiz:v1:lesson:${lessonId}:${mode}`}
+    function defaultData(lessonId,mode,scope='lesson'){
+      return {answers:Array(questionSet(lessonId,scope).length).fill(null),current:0,submitted:false,finished:false,updatedAt:null};
     }
-    function loadData(lessonId,mode){
-      const total=questionsFor(lessonId).length;
+    function loadData(lessonId,mode,scope='lesson'){
+      const total=questionSet(lessonId,scope).length;
       try{
-        const raw=localStorage.getItem(keyFor(lessonId,mode));
-        if(!raw) return defaultData(lessonId,mode);
+        const raw=localStorage.getItem(keyFor(lessonId,mode,scope));
+        if(!raw) return defaultData(lessonId,mode,scope);
         const parsed=JSON.parse(raw);
-        if(!parsed || !Array.isArray(parsed.answers) || parsed.answers.length!==total) return defaultData(lessonId,mode);
+        if(!parsed || !Array.isArray(parsed.answers) || parsed.answers.length!==total) return defaultData(lessonId,mode,scope);
         parsed.answers=parsed.answers.map(v=>Number.isInteger(v)&&v>=0&&v<4?v:null);
         parsed.current=Math.min(Math.max(Number.isInteger(parsed.current)?parsed.current:0,0),total-1);
         parsed.submitted=mode==='exam' && parsed.submitted===true;
         parsed.finished=mode==='practice' && parsed.finished===true;
         return parsed;
-      }catch(e){return defaultData(lessonId,mode)}
+      }catch(e){return defaultData(lessonId,mode,scope)}
     }
-    function saveData(lessonId,mode,data){
+    function saveData(lessonId,mode,data,scope='lesson'){
       data.updatedAt=new Date().toISOString();
-      try{localStorage.setItem(keyFor(lessonId,mode),JSON.stringify(data));}
+      try{localStorage.setItem(keyFor(lessonId,mode,scope),JSON.stringify(data));}
       catch(e){showToast('Trình duyệt không cho phép lưu tiến trình. Hãy bật quyền lưu dữ liệu trang web.');}
     }
     function answeredCount(data){return data.answers.filter(v=>v!==null).length}
-    function countCorrect(lessonId,data){
-      const qs=questionsFor(lessonId);
+    function countCorrect(lessonId,data,scope='lesson'){
+      const qs=questionSet(lessonId,scope);
       return data.answers.reduce((sum,v,i)=>sum+(v!==null && v===qs[i].answer?1:0),0);
     }
-    function countWrong(lessonId,data){return answeredCount(data)-countCorrect(lessonId,data)}
-    function scoreFor(lessonId,data){return (countCorrect(lessonId,data)/questionsFor(lessonId).length*10).toFixed(1)}
-    function formatScore(lessonId,data){return `${scoreFor(lessonId,data)}/10`}
-    function currentQuestion(){return questionsFor(state.lessonId)[state.activeData.current]}
+    function countWrong(lessonId,data,scope='lesson'){return answeredCount(data)-countCorrect(lessonId,data,scope)}
+    function scoreFor(lessonId,data,scope='lesson'){return (countCorrect(lessonId,data,scope)/questionSet(lessonId,scope).length*10).toFixed(1)}
+    function formatScore(lessonId,data,scope='lesson'){return `${scoreFor(lessonId,data,scope)}/10`}
+    function currentQuestion(){return activeQuestions()[state.activeData.current]}
 
     function showToast(message){
       const old=document.querySelector('.toast'); if(old) old.remove();
@@ -224,11 +242,17 @@
 
     function renderDashboard(){
       const total=quizData.length;
+      const all12=loadData(null,'exam','all12');
+      const all12Done=answeredCount(all12);
+      const all12Status=all12.submitted?`Thi tổng hợp · Đã nộp ${formatScore(null,all12,'all12')}`:(all12Done?`Thi tổng hợp · Đang làm ${all12Done}/${total}`:'Thi tổng hợp · Chưa làm');
       app.innerHTML=`<main class="app-wrap">
         <header class="hero">
           <div><div class="eyebrow">BỘ ĐỀ ÔN TẬP CUỐI KỲ</div><h1 class="page-title">Dịch vụ không lưu (ATS)</h1><p class="muted">Chọn một chủ đề để bắt đầu ôn tập.</p></div>
-          <div class="hero-side"><div><strong>${total}</strong><span> câu trắc nghiệm</span></div><span>${lessons.length} chủ đề<br/>2 chế độ luyện tập</span></div>
+          <div class="hero-side"><div><strong>${total}</strong><span> câu trắc nghiệm</span></div><span>${lessons.length} chủ đề<br/>2 chế độ mỗi bài + 1 bài tổng hợp</span></div>
         </header>
+        <button class="combined-card" onclick="openAll12()" aria-label="Mở bài tổng hợp 12 chủ đề">
+          <div class="combined-copy"><div class="combined-kicker">BÀI TỔNG HỢP TOÀN BỘ</div><div class="combined-title">Làm hết 12 bài · 140 câu</div><p class="combined-desc">Làm liên tục toàn bộ câu hỏi của 12 chủ đề trong một lượt thi duy nhất. Có thể quay lại sửa đáp án và nộp bài để xem kết quả tổng hợp.</p><span class="combined-status ${all12.submitted?'':'neutral'}">${escapeHtml(all12Status)}</span></div><span class="combined-action">Vào bài tổng hợp →</span>
+        </button>
         <div class="section-head"><h2>Danh sách bài</h2><span class="section-count">${String(lessons.length).padStart(2,'0')} CHỦ ĐỀ</span></div>
         <section class="lesson-grid">${lessons.map(lesson=>{
           const n=questionsFor(lesson.id).length;
@@ -252,8 +276,30 @@
       </main>`;
     }
 
-    function openLesson(id){state.lessonId=id;state.mode=null;state.activeData=null;state.screen='mode';render()}
-    function goDashboard(){state.screen='dashboard';state.lessonId=null;state.mode=null;state.activeData=null;render()}
+    function openLesson(id){state.scope='lesson';state.lessonId=id;state.mode=null;state.activeData=null;state.screen='mode';render()}
+    function openAll12(){state.scope='all12';state.lessonId=null;state.mode='exam';state.activeData=loadData(null,'exam','all12');state.screen=state.activeData.submitted?'result':'allIntro';state.filter='all';render()}
+    function startAll12(){state.scope='all12';state.lessonId=null;state.mode='exam';state.activeData=loadData(null,'exam','all12');state.screen=state.activeData.submitted?'result':'quiz';state.filter='all';render()}
+    function goDashboard(){state.screen='dashboard';state.lessonId=null;state.mode=null;state.scope='lesson';state.activeData=null;render()}
+    function renderAllIntro(){
+      const data=loadData(null,'exam','all12'),n=quizData.length,done=answeredCount(data);
+      const hasProgress=done>0&&!data.submitted;
+      app.innerHTML=`<main class="app-wrap">
+        <div class="topbar"><button class="back-btn" onclick="goDashboard()">‹ Danh sách bài</button><div class="top-title">Bài tổng hợp · 12 chủ đề ATS</div></div>
+        <section class="intro-shell">
+          <div class="eyebrow">BÀI THI TỔNG HỢP</div>
+          <h1 class="mode-title">Làm hết 12 bài</h1>
+          <p class="mode-sub">${n} câu hỏi · Toàn bộ 12 chủ đề trong một lượt làm bài.</p>
+          <div class="intro-panel">
+            <h2 style="font-size:20px;font-weight:800;color:var(--navy);margin:0 0 8px">Bài thi tổng hợp ATS</h2>
+            <p class="muted" style="line-height:1.75;margin:0">Các câu hỏi được sắp xếp liên tục theo thứ tự 12 chủ đề. Bạn có thể chọn đáp án, chuyển đến bất kỳ câu nào để kiểm tra hoặc sửa lại, sau đó nộp bài để xem điểm tổng kết trên thang 10 và lời giải từng câu.</p>
+            <div class="intro-stats"><div class="intro-stat"><strong>${n}</strong><span>Tổng số câu</span></div><div class="intro-stat"><strong>12</strong><span>Chủ đề</span></div><div class="intro-stat"><strong>${done}/${n}</strong><span>Đã trả lời</span></div></div>
+            ${hasProgress?`<p style="font-size:13px;font-weight:700;color:var(--green);margin:0 0 14px">Đã lưu tiến trình. Bạn có thể tiếp tục từ câu ${data.current+1}.</p>`:''}
+            <button class="nav-btn primary" style="width:100%;padding:17px" onclick="startAll12()">${hasProgress?'Tiếp tục làm bài':'Bắt đầu 140 câu'} →</button>
+          </div>
+        </section>
+      </main>`;
+    }
+
     function renderModePicker(){
       const lesson=lessonFor(state.lessonId);const n=questionsFor(state.lessonId).length;
       const exam=loadData(state.lessonId,'exam'),practice=loadData(state.lessonId,'practice');
@@ -283,13 +329,13 @@
     }
 
     function selectMode(mode){
-      state.mode=mode;state.activeData=loadData(state.lessonId,mode);state.filter='all';
+      state.scope='lesson';state.mode=mode;state.activeData=loadData(state.lessonId,mode);state.filter='all';
       if((mode==='exam'&&state.activeData.submitted)||(mode==='practice'&&answeredCount(state.activeData)===questionsFor(state.lessonId).length)){
         state.screen='result';
       }else{state.screen='quiz'}
       render();
     }
-    function changeMode(){if(state.activeData)saveData(state.lessonId,state.mode,state.activeData);state.screen='mode';render()}
+    function changeMode(){if(state.activeData)saveData(state.lessonId,state.mode,state.activeData,state.scope);state.screen=state.scope==='all12'?'allIntro':'mode';render()}
 
     function progressCount(){return answeredCount(state.activeData)}
     function renderOption(q,index){
@@ -305,7 +351,7 @@
       return `<button class="${cls}" ${disabled?'disabled':''} onclick="chooseOption(${index})"><span class="option-letter">${LETTERS[index]}</span><span class="option-text">${escapeHtml(q.options[index])}</span></button>`;
     }
     function renderQuestionGrid(){
-      const qs=questionsFor(state.lessonId);
+      const qs=activeQuestions();
       return `<section class="question-list"><div class="question-list-head"><span>Danh sách câu</span><span>${progressCount()}/${qs.length}</span></div><div class="question-grid">${qs.map((q,i)=>{
         const val=state.activeData.answers[i];let cls='q-number';
         if(i===state.activeData.current)cls+=' active';
@@ -315,9 +361,9 @@
       }).join('')}</div></section>`;
     }
     function renderQuiz(){
-      const qs=questionsFor(state.lessonId),q=currentQuestion(),n=qs.length;
+      const qs=activeQuestions(),q=currentQuestion(),n=qs.length;
       const done=answeredCount(state.activeData),pct=Math.round(done/n*100);
-      const correct=countCorrect(state.lessonId,state.activeData),wrong=countWrong(state.lessonId,state.activeData);
+      const correct=countCorrect(state.lessonId,state.activeData,state.scope),wrong=countWrong(state.lessonId,state.activeData,state.scope);
       const header=state.mode==='exam'?`Câu ${state.activeData.current+1} / ${n} · Đã trả lời ${done}`:`Câu ${state.activeData.current+1} / ${n} · Đúng ${correct} · Sai ${wrong}`;
       const selected=state.activeData.answers[state.activeData.current];
       let feedback='';
@@ -325,13 +371,13 @@
         const ok=selected===q.answer;
         feedback=`<div class="feedback ${ok?'success':'error'}"><strong>${ok?'Chính xác':'Chưa đúng, đáp án đúng là '+LETTERS[q.answer]}</strong>${escapeHtml(q.explanation)}</div>`;
       }
-      const lesson=lessonFor(state.lessonId);
+      const lesson=state.scope==='all12'?{title:'Bài tổng hợp – 12 chủ đề ATS'}:lessonFor(state.lessonId);
       app.innerHTML=`<main class="app-wrap">
         <div class="topbar"><button class="back-btn" onclick="goDashboard()">‹ Danh sách bài</button><div class="top-title">${escapeHtml(lesson.title)}</div></div>
         <div class="quiz-meta"><span>${header}</span><span>${pct}%</span></div>
         <div class="progress-track" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><div class="progress-fill" style="width:${pct}%"></div></div>
         <section class="question-card">
-          <div class="question-top"><span class="question-badge">CÂU ${String(state.activeData.current+1).padStart(2,'0')}</span><span class="topic-badge">${escapeHtml(q.topic)}</span><span class="mode-badge">${state.mode==='exam'?'Làm bài thi':'Làm từng câu'}</span></div>
+          <div class="question-top"><span class="question-badge">CÂU ${String(state.activeData.current+1).padStart(2,'0')}</span><span class="topic-badge">${escapeHtml(q.topic)}</span><span class="mode-badge">${state.scope==='all12'?'Làm hết 12 bài':(state.mode==='exam'?'Làm bài thi':'Làm từng câu')}</span></div>
           <h1 class="question-text">${escapeHtml(q.question)}</h1>
           <div class="options">${q.options.map((_,i)=>renderOption(q,i)).join('')}</div>
           ${feedback}
@@ -351,31 +397,31 @@
       const i=state.activeData.current;
       if(state.mode==='practice'&&state.activeData.answers[i]!==null)return;
       state.activeData.answers[i]=index;
-      saveData(state.lessonId,state.mode,state.activeData);
-      if(state.mode==='practice'&&answeredCount(state.activeData)===questionsFor(state.lessonId).length){
-        state.activeData.finished=true;saveData(state.lessonId,state.mode,state.activeData);state.screen='result';state.filter='all';
+      saveData(state.lessonId,state.mode,state.activeData,state.scope);
+      if(state.mode==='practice'&&answeredCount(state.activeData)===activeQuestions().length){
+        state.activeData.finished=true;saveData(state.lessonId,state.mode,state.activeData,state.scope);state.screen='result';state.filter='all';
       }
       render();
     }
     function goQuestion(index){
-      const n=questionsFor(state.lessonId).length;
+      const n=activeQuestions().length;
       if(index<0||index>=n)return;
-      state.activeData.current=index;saveData(state.lessonId,state.mode,state.activeData);render();
+      state.activeData.current=index;saveData(state.lessonId,state.mode,state.activeData,state.scope);render();
     }
     function submitExam(){
-      const n=questionsFor(state.lessonId).length,done=answeredCount(state.activeData),blank=n-done;
+      const n=activeQuestions().length,done=answeredCount(state.activeData),blank=n-done;
       const message=blank?`Bạn còn ${blank} câu chưa trả lời. Bạn vẫn muốn nộp bài?`:'Bạn chắc chắn muốn nộp bài và xem kết quả?';
       if(!window.confirm(message))return;
-      state.activeData.submitted=true;saveData(state.lessonId,'exam',state.activeData);state.screen='result';state.filter='all';render();
+      state.activeData.submitted=true;saveData(state.lessonId,'exam',state.activeData,state.scope);state.screen='result';state.filter='all';render();
     }
     function resetActiveMode(){
       if(!window.confirm('Làm lại từ đầu? Tiến trình của chế độ này sẽ bị xóa.'))return;
-      localStorage.removeItem(keyFor(state.lessonId,state.mode));
-      state.activeData=defaultData(state.lessonId,state.mode);state.screen='quiz';state.filter='all';saveData(state.lessonId,state.mode,state.activeData);render();
+      localStorage.removeItem(keyFor(state.lessonId,state.mode,state.scope));
+      state.activeData=defaultData(state.lessonId,state.mode,state.scope);state.screen=state.scope==='all12'?'quiz':'quiz';state.filter='all';saveData(state.lessonId,state.mode,state.activeData,state.scope);render();
     }
 
     function resultStats(){
-      const n=questionsFor(state.lessonId).length,correct=countCorrect(state.lessonId,state.activeData),wrong=countWrong(state.lessonId,state.activeData),blank=n-answeredCount(state.activeData);
+      const n=activeQuestions().length,correct=countCorrect(state.lessonId,state.activeData,state.scope),wrong=countWrong(state.lessonId,state.activeData,state.scope),blank=n-answeredCount(state.activeData);
       return {n,correct,wrong,blank,score:(correct/n*10).toFixed(1)};
     }
     function reviewMatches(q,index,filter){
@@ -399,14 +445,14 @@
     }
     function setFilter(filter){state.filter=filter;render()}
     function renderResults(){
-      const lesson=lessonFor(state.lessonId),stats=resultStats(),qs=questionsFor(state.lessonId);
-      const heading=state.mode==='exam'?'Đã nộp bài thi':'Hoàn thành luyện tập';
+      const lesson=state.scope==='all12'?{title:'Bài tổng hợp – 12 chủ đề ATS'}:lessonFor(state.lessonId),stats=resultStats(),qs=activeQuestions();
+      const heading=state.scope==='all12'?'Đã hoàn thành bài thi tổng hợp':(state.mode==='exam'?'Đã nộp bài thi':'Hoàn thành luyện tập');
       const items=qs.map((q,i)=>({q,i})).filter(x=>reviewMatches(x.q,x.i,state.filter));
       const filters=[['all','Tất cả'],['correct','Câu đúng'],['wrong','Câu sai'],['blank','Bỏ trống']];
       app.innerHTML=`<main class="app-wrap">
         <div class="topbar"><button class="back-btn" onclick="goDashboard()">‹ Danh sách bài</button><div class="top-title">${escapeHtml(lesson.title)}</div></div>
         <section class="result-shell">
-          <div class="result-head"><div><div class="eyebrow">KẾT QUẢ ÔN TẬP</div><h1 class="page-title" style="font-size:clamp(27px,4vw,38px)">${heading}</h1><p class="muted">${state.mode==='exam'?'Kết quả bài thi đã được lưu.':'Bạn đã hoàn thành tất cả câu hỏi trong chế độ từng câu.'}</p></div><div class="score-panel"><strong>${stats.score}</strong><span>ĐIỂM / 10</span></div></div>
+          <div class="result-head"><div><div class="eyebrow">KẾT QUẢ ÔN TẬP</div><h1 class="page-title" style="font-size:clamp(27px,4vw,38px)">${heading}</h1><p class="muted">${state.scope==='all12'?'Bạn đã hoàn thành lượt thi gồm toàn bộ 12 chủ đề.':(state.mode==='exam'?'Kết quả bài thi đã được lưu.':'Bạn đã hoàn thành tất cả câu hỏi trong chế độ từng câu.')}</p></div><div class="score-panel"><strong>${stats.score}</strong><span>ĐIỂM / 10</span></div></div>
           <div class="stats-grid"><div class="stat-card"><strong>${stats.correct}</strong><span>Câu đúng</span></div><div class="stat-card"><strong>${stats.wrong}</strong><span>Câu sai</span></div><div class="stat-card"><strong>${stats.blank}</strong><span>Bỏ trống</span></div></div>
           <div class="section-head"><h2>Xem lại đáp án</h2><span class="section-count">${items.length}/${stats.n} CÂU</span></div>
           <div class="filter-row">${filters.map(([value,label])=>`<button class="filter-btn ${state.filter===value?'active':''}" onclick="setFilter('${value}')">${label}</button>`).join('')}</div>
@@ -419,12 +465,13 @@
     function render(){
       if(state.screen==='dashboard')renderDashboard();
       else if(state.screen==='mode')renderModePicker();
+      else if(state.screen==='allIntro')renderAllIntro();
       else if(state.screen==='quiz')renderQuiz();
       else if(state.screen==='result')renderResults();
     }
 
     // Expose handlers used by the compact HTML controls.
-    Object.assign(window,{openLesson,goDashboard,selectMode,changeMode,chooseOption,goQuestion,submitExam,resetActiveMode,setFilter});
+    Object.assign(window,{openLesson,openAll12,startAll12,goDashboard,selectMode,changeMode,chooseOption,goQuestion,submitExam,resetActiveMode,setFilter});
 
     // Always open on the lesson list. A saved mode is resumed only after the learner selects it.
     renderDashboard();
